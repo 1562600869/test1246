@@ -1,5 +1,6 @@
 import sys
 import argparse
+from models import ELEVATOR_TYPES, MAINTAIN_TYPES, FAULT_LEVELS
 from elevator_manager import (
     add_elevator,
     add_maintain,
@@ -18,20 +19,20 @@ def main():
     add_parser.add_argument("elevator_id", help="电梯编号")
     add_parser.add_argument("name", help="电梯名称")
     add_parser.add_argument("--floors", required=True, help="楼层数")
-    add_parser.add_argument("--type", required=True, help="电梯类型：客梯/货梯/消防梯/观光梯")
+    add_parser.add_argument("--type", required=True, choices=ELEVATOR_TYPES, help="电梯类型：客梯/货梯/消防梯/观光梯")
 
     maintain_parser = subparsers.add_parser("maintain", help="添加维保记录")
     maintain_parser.add_argument("elevator_id", help="电梯编号")
     maintain_parser.add_argument("--date", required=True, help="维保日期，格式：YYYY-MM-DD")
     maintain_parser.add_argument("--technician", required=True, help="维保人员")
-    maintain_parser.add_argument("--type", required=True, help="维保类型：月保/季保/年检/大修")
+    maintain_parser.add_argument("--type", required=True, choices=MAINTAIN_TYPES, help="维保类型：月保/季保/年检/大修")
     maintain_parser.add_argument("--cost", required=True, help="维保费用（整数分）")
 
     fault_parser = subparsers.add_parser("fault", help="上报故障")
     fault_parser.add_argument("elevator_id", help="电梯编号")
     fault_parser.add_argument("--date", required=True, help="故障日期，格式：YYYY-MM-DD")
     fault_parser.add_argument("--desc", required=True, help="故障描述")
-    fault_parser.add_argument("--level", required=True, help="故障级别：轻微/一般/严重")
+    fault_parser.add_argument("--level", required=True, choices=FAULT_LEVELS, help="故障级别：轻微/一般/严重")
 
     repair_parser = subparsers.add_parser("repair", help="维修完成")
     repair_parser.add_argument("elevator_id", help="电梯编号")

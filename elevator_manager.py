@@ -1,7 +1,8 @@
 import json
 import os
-import time
+import copy
 import fcntl
+from contextlib import contextmanager
 from models import (
     validate_elevator_type,
     validate_maintain_type,
@@ -30,24 +31,28 @@ def _save_data(data):
     os.replace(tmp_file, DATA_FILE)
 
 
-def _acquire_lock():
+@contextmanager
+def _transaction():
     lock_fd = open(LOCK_FILE, "w")
     fcntl.flock(lock_fd, fcntl.LOCK_EX)
-    return lock_fd
-
-
-def _release_lock(lock_fd):
-    fcntl.flock(lock_fd, fcntl.LOCK_UN)
-    lock_fd.close()
+    data = _load_data()
+    snapshot = copy.deepcopy(data)
+    try:
+        yield data
+        _save_data(data)
+    except Exception:
+        _save_data(snapshot)
+        raise
+    finally:
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        lock_fd.close()
 
 
 def add_elevator(elevator_id, name, floors, elevator_type):
     validate_floors(floors)
     validate_elevator_type(elevator_type)
 
-    lock_fd = _acquire_lock()
-    try:
-        data = _load_data()
+    with _transaction() as data:
         if elevator_id in data["elevators"]:
             raise ValueError(f"电梯 {elevator_id} 已存在")
 
@@ -58,19 +63,14 @@ def add_elevator(elevator_id, name, floors, elevator_type):
             "type": elevator_type,
             "status": ELEVATOR_STATUS_NORMAL,
         }
-        _save_data(data)
         print(f"电梯 {elevator_id}({name}) 添加成功")
-    finally:
-        _release_lock(lock_fd)
 
 
 def add_maintain(elevator_id, date, technician, maintain_type, cost):
     validate_maintain_type(maintain_type)
     validate_cost(cost)
 
-    lock_fd = _acquire_lock()
-    try:
-        data = _load_data()
+    with _transaction() as data:
         if elevator_id not in data["elevators"]:
             raise ValueError(f"电梯 {elevator_id} 不存在")
 
@@ -86,18 +86,13 @@ def add_maintain(elevator_id, date, technician, maintain_type, cost):
             "cost": int(cost),
         }
         data["maintains"].append(record)
-        _save_data(data)
         print(f"电梯 {elevator_id} 维保记录添加成功")
-    finally:
-        _release_lock(lock_fd)
 
 
 def add_fault(elevator_id, date, desc, level):
     validate_fault_level(level)
 
-    lock_fd = _acquire_lock()
-    try:
-        data = _load_data()
+    with _transaction() as data:
         if elevator_id not in data["elevators"]:
             raise ValueError(f"电梯 {elevator_id} 不存在")
 
@@ -114,16 +109,11 @@ def add_fault(elevator_id, date, desc, level):
         }
         data["faults"].append(fault_record)
         data["elevators"][elevator_id]["status"] = ELEVATOR_STATUS_FAULT
-        _save_data(data)
         print(f"电梯 {elevator_id} 故障已上报，状态已更新为故障中")
-    finally:
-        _release_lock(lock_fd)
 
 
 def add_repair(elevator_id, date, result):
-    lock_fd = _acquire_lock()
-    try:
-        data = _load_data()
+    with _transaction() as data:
         if elevator_id not in data["elevators"]:
             raise ValueError(f"电梯 {elevator_id} 不存在")
 
@@ -149,10 +139,7 @@ def add_repair(elevator_id, date, result):
         }
         data["repairs"].append(repair_record)
         data["elevators"][elevator_id]["status"] = ELEVATOR_STATUS_NORMAL
-        _save_data(data)
         print(f"电梯 {elevator_id} 维修完成，状态已恢复为正常")
-    finally:
-        _release_lock(lock_fd)
 
 
 def monthly_faults(month):
